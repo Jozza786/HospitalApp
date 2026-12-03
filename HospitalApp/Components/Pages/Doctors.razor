@@ -1,0 +1,285 @@
+@page "/doctors"
+@inject IHospitalService Hospital
+
+<PageTitle>Doctors | Hospital Management</PageTitle>
+
+<h1 class="page-title">Doctors</h1>
+<p class="page-subtitle">
+    The list below is loaded with LINQ <strong>query syntax</strong>
+    (<code>from d in Doctors where d.DepartmentId == ... select d</code>).
+    Click a doctor's name for the full detail page (1 : 1 profile + appointment history).
+</p>
+
+<div class="section-card">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-4">
+            <label class="form-label">Filter by Department</label>
+            <select class="form-select" @bind="selectedDepartmentId" @bind:after="LoadDoctors">
+                <option value="0">All departments</option>
+                @foreach (var dep in departments)
+                {
+                    <option value="@dep.DepartmentId">@dep.Name</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label">Search by Name</label>
+            <input class="form-control" placeholder="e.g. Ayesha" @bind="searchText" @bind:after="LoadDoctors" />
+        </div>
+        <div class="col-md-4 text-md-end">
+            <button class="btn btn-primary" @onclick="BeginAdd">+ Add Doctor</button>
+        </div>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(message))
+{
+    <div class="alert @messageClass py-2 px-3">@message</div>
+}
+
+<div class="section-card">
+    <h3>Doctors (@doctors.Count)</h3>
+    <div class="table-responsive">
+        <table class="table table-striped align-middle">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Doctor</th>
+                    <th>Department</th>
+                    <th>Email</th>
+                    <th>Fee (PKR)</th>
+                    <th>Profile (1:1)</th>
+                    <th>Available</th>
+                    <th style="width:150px">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var doc in doctors)
+                {
+                    <tr>
+                        <td>@doc.DoctorId</td>
+                        <td>
+                            <NavLink class="fw-semibold" href="@($"doctors/{doc.DoctorId}")">@doc.FullName</NavLink>
+                        </td>
+                        <td>@doc.Department?.Name</td>
+                        <td>@doc.Email</td>
+                        <td>@doc.ConsultationFee.ToString("N0")</td>
+                        <td>@doc.Profile?.Qualification</td>
+                        <td>
+                            @if (doc.IsAvailable)
+                            {
+                                <span class="badge-status badge-status-Completed">Yes</span>
+                            }
+                            else
+                            {
+                                <span class="badge-status badge-status-Cancelled">No</span>
+                            }
+                        </td>
+                        <td>
+                            <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => BeginEdit(doc)">Edit</button>
+                            <button class="btn btn-sm btn-outline-danger" @onclick="() => Delete(doc)">Delete</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@if (showForm)
+{
+    <div class="section-card">
+        <h3>@(editing ? $"Edit Doctor #{form.DoctorId}" : "Add New Doctor (with 1:1 Profile)")</h3>
+
+        <EditForm EditForm.Model="@form" OnValidSubmit="Save">
+            <DataAnnotationsValidator />
+            <ValidationSummary class="text-danger" />
+
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label class="form-label">Full Name *</label>
+                    <InputText @bind-Value="form.FullName" class="form-control" />
+                    <ValidationMessage For="() => form.FullName" class="text-danger" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Email *</label>
+                    <InputText @bind-Value="form.Email" class="form-control" />
+                    <ValidationMessage For="() => form.Email" class="text-danger" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Phone</label>
+                    <InputText @bind-Value="form.Phone" class="form-control" />
+                    <ValidationMessage For="() => form.Phone" class="text-danger" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Department *</label>
+                    <InputSelect @bind-Value="form.DepartmentId" class="form-select">
+                        <option value="0">-- select --</option>
+                        @foreach (var dep in departments)
+                        {
+                            <option value="@dep.DepartmentId">@dep.Name</option>
+                        }
+                    </InputSelect>
+                    <ValidationMessage For="() => form.DepartmentId" class="text-danger" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Consultation Fee</label>
+                    <InputNumber @bind-Value="form.ConsultationFee" class="form-control" />
+                </div>
+                <div class="col-md-3 d-flex align-items-end">
+                    <div class="form-check">
+                        <InputCheckbox @bind-Value="form.IsAvailable" class="form-check-input" id="availCheck" />
+                        <label for="availCheck" class="form-check-label">Available for booking</label>
+                    </div>
+                </div>
+            </div>
+
+            <h5 class="mt-4 mb-2 text-muted">Doctor Profile <span class="badge text-bg-light">1 : 1 &mdash; DoctorProfile</span></h5>
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label">Qualification *</label>
+                    <InputText @bind-Value="profileForm.Qualification" class="form-control" placeholder="e.g. MBBS, FCPS" />
+                    <ValidationMessage For="() => profileForm.Qualification" class="text-danger" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Specialization *</label>
+                    <InputText @bind-Value="profileForm.Specialization" class="form-control" />
+                    <ValidationMessage For="() => profileForm.Specialization" class="text-danger" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Experience (yrs)</label>
+                    <InputNumber @bind-Value="profileForm.YearsOfExperience" class="form-control" />
+                    <ValidationMessage For="() => profileForm.YearsOfExperience" class="text-danger" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Biography</label>
+                    <InputText @bind-Value="profileForm.Biography" class="form-control" />
+                </div>
+            </div>
+
+            <div class="mt-4">
+                <button type="submit" class="btn btn-primary me-2">@(editing ? "Update Doctor" : "Create Doctor")</button>
+                <button type="button" class="btn btn-secondary" @onclick="Cancel">Cancel</button>
+            </div>
+        </EditForm>
+    </div>
+}
+
+@code {
+    private List<Department> departments = new();
+    private List<Doctor> doctors = new();
+
+    private int selectedDepartmentId;
+    private string searchText = string.Empty;
+
+    private bool showForm;
+    private bool editing;
+    private Doctor form = new();
+    private DoctorProfile profileForm = new();
+
+    private string? message;
+    private string messageClass = "alert-success";
+
+    protected override async Task OnInitializedAsync()
+    {
+        departments = await Hospital.GetDepartmentsAsync();
+        await LoadDoctors();
+    }
+
+    private async Task LoadDoctors()
+    {
+        // Q3.1: service method uses LINQ query syntax with a Where on DepartmentId
+        doctors = await Hospital.GetDoctorsAsync(
+            selectedDepartmentId > 0 ? selectedDepartmentId : null,
+            string.IsNullOrWhiteSpace(searchText) ? null : searchText);
+    }
+
+    private void BeginAdd()
+    {
+        editing = false;
+        showForm = true;
+        form = new Doctor();
+        profileForm = new DoctorProfile();
+        message = null;
+    }
+
+    private async Task BeginEdit(Doctor doc)
+    {
+        editing = true;
+        showForm = true;
+        // Reload with Profile included so the 1:1 data can be edited too
+        var full = await Hospital.GetDoctorByIdAsync(doc.DoctorId);
+        if (full is null) return;
+
+        form = new Doctor
+        {
+            DoctorId = full.DoctorId,
+            FullName = full.FullName,
+            Email = full.Email,
+            Phone = full.Phone,
+            ConsultationFee = full.ConsultationFee,
+            IsAvailable = full.IsAvailable,
+            DepartmentId = full.DepartmentId
+        };
+        profileForm = full.Profile is null
+            ? new DoctorProfile { DoctorId = full.DoctorId }
+            : new DoctorProfile
+            {
+                DoctorProfileId = full.Profile.DoctorProfileId,
+                DoctorId = full.Profile.DoctorId,
+                Qualification = full.Profile.Qualification,
+                Specialization = full.Profile.Specialization,
+                YearsOfExperience = full.Profile.YearsOfExperience,
+                Biography = full.Profile.Biography
+            };
+        message = null;
+    }
+
+    private async Task Save()
+    {
+        try
+        {
+            if (editing)
+            {
+                await Hospital.UpdateDoctorAsync(form);
+                await Hospital.UpdateProfileAsync(profileForm);
+                message = $"Doctor '{form.FullName}' and profile updated.";
+            }
+            else
+            {
+                await Hospital.AddDoctorAsync(form, profileForm);
+                message = $"Doctor '{form.FullName}' created together with a 1:1 profile.";
+            }
+            messageClass = "alert-success";
+            showForm = false;
+            await LoadDoctors();
+        }
+        catch (Exception ex)
+        {
+            messageClass = "alert-danger";
+            message = "Database error: " + ex.Message;
+        }
+    }
+
+    private void Cancel()
+    {
+        showForm = false;
+    }
+
+    private async Task Delete(Doctor doc)
+    {
+        var ok = await Hospital.DeleteDoctorAsync(doc.DoctorId);
+        if (ok)
+        {
+            messageClass = "alert-success";
+            message = $"'{doc.FullName}' and the 1:1 profile were deleted.";
+        }
+        else
+        {
+            messageClass = "alert-warning";
+            message = $"'{doc.FullName}' still has appointments, so deletion is blocked. " +
+                      "Cancel or delete the appointments first.";
+        }
+        await LoadDoctors();
+    }
+}

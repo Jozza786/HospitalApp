@@ -1,0 +1,222 @@
+@page "/patients"
+@inject IHospitalService Hospital
+
+<PageTitle>Patients | Hospital Management</PageTitle>
+
+<h1 class="page-title">Patients</h1>
+<p class="page-subtitle">
+    Full CRUD over the Patient table. Deleting a patient who still has appointments is
+    blocked (safe delete + FK <code>Restrict</code>). Click a name to see the doctors they consult (M : N).
+</p>
+
+@if (!string.IsNullOrEmpty(message))
+{
+    <div class="alert @messageClass py-2 px-3">@message</div>
+}
+
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="section-card">
+            <div class="row g-2 align-items-end mb-2">
+                <div class="col-md-6">
+                    <label class="form-label">Search by Name / Phone</label>
+                    <input class="form-control" placeholder="e.g. Fatima" @bind="searchText" @bind:after="LoadPatients" />
+                </div>
+                <div class="col-md-6 text-md-end">
+                    <button class="btn btn-primary" @onclick="BeginAdd">+ Add Patient</button>
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-striped align-middle">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Name</th>
+                            <th>DOB</th>
+                            <th>Gender</th>
+                            <th>Phone</th>
+                            <th>Blood</th>
+                            <th>Visits</th>
+                            <th style="width:150px">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var pat in patients)
+                        {
+                            <tr>
+                                <td>@pat.PatientId</td>
+                                <td><NavLink class="fw-semibold" href="@($"patients/{pat.PatientId}")">@pat.FullName</NavLink></td>
+                                <td>@pat.DateOfBirth.ToString("dd MMM yyyy")</td>
+                                <td>@pat.Gender</td>
+                                <td>@pat.Phone</td>
+                                <td>@pat.BloodGroup</td>
+                                <td><span class="badge text-bg-secondary">@pat.Appointments.Count</span></td>
+                                <td>
+                                    <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => BeginEdit(pat)">Edit</button>
+                                    <button class="btn btn-sm btn-outline-danger" @onclick="() => Delete(pat)">Delete</button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        @if (showForm)
+        {
+            <div class="section-card">
+                <h3>@(editing ? $"Edit Patient #{form.PatientId}" : "Register New Patient")</h3>
+
+                <EditForm EditForm.Model="@form" OnValidSubmit="Save">
+                    <DataAnnotationsValidator />
+                    <ValidationSummary class="text-danger" />
+
+                    <div class="mb-3">
+                        <label class="form-label">Full Name *</label>
+                        <InputText @bind-Value="form.FullName" class="form-control" />
+                        <ValidationMessage For="() => form.FullName" class="text-danger" />
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Date of Birth</label>
+                        <InputDate @bind-Value="form.DateOfBirth" Type="InputDateType.Date" class="form-control" />
+                    </div>
+
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label">Gender</label>
+                            <InputSelect @bind-Value="form.Gender" class="form-select">
+                                <option>Male</option>
+                                <option>Female</option>
+                                <option>Other</option>
+                            </InputSelect>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label">Blood Group</label>
+                            <InputSelect @bind-Value="form.BloodGroup" class="form-select">
+                                <option value="">--</option>
+                                <option>A+</option><option>A-</option>
+                                <option>B+</option><option>B-</option>
+                                <option>O+</option><option>O-</option>
+                                <option>AB+</option><option>AB-</option>
+                            </InputSelect>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Phone</label>
+                        <InputText @bind-Value="form.Phone" class="form-control" placeholder="03xx-xxxxxxx" />
+                        <ValidationMessage For="() => form.Phone" class="text-danger" />
+                    </div>
+
+                    <button type="submit" class="btn btn-primary me-2">@(editing ? "Update" : "Create")</button>
+                    <button type="button" class="btn btn-secondary" @onclick="Cancel">Cancel</button>
+                </EditForm>
+            </div>
+        }
+        else
+        {
+            <div class="section-card text-muted">
+                <h3>Patient Form</h3>
+                <p class="mb-0">Click <strong>+ Add Patient</strong> to register a new patient, or <strong>Edit</strong> on a row above. Fields use data-validation attributes (<code>[Required]</code>, <code>[Phone]</code>) enforced by <code>EditForm</code>.</p>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private List<Patient> patients = new();
+    private string searchText = string.Empty;
+
+    private bool showForm;
+    private bool editing;
+    private Patient form = new();
+
+    private string? message;
+    private string messageClass = "alert-success";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadPatients();
+    }
+
+    private async Task LoadPatients()
+    {
+        patients = await Hospital.GetPatientsAsync(
+            string.IsNullOrWhiteSpace(searchText) ? null : searchText);
+    }
+
+    private void BeginAdd()
+    {
+        editing = false;
+        showForm = true;
+        form = new Patient();
+        message = null;
+    }
+
+    private void BeginEdit(Patient pat)
+    {
+        editing = true;
+        showForm = true;
+        form = new Patient
+        {
+            PatientId = pat.PatientId,
+            FullName = pat.FullName,
+            DateOfBirth = pat.DateOfBirth,
+            Gender = pat.Gender,
+            Phone = pat.Phone,
+            BloodGroup = pat.BloodGroup
+        };
+        message = null;
+    }
+
+    private async Task Save()
+    {
+        try
+        {
+            if (editing)
+            {
+                await Hospital.UpdatePatientAsync(form);
+                message = $"Patient '{form.FullName}' updated.";
+            }
+            else
+            {
+                await Hospital.AddPatientAsync(form);
+                message = $"Patient '{form.FullName}' registered.";
+            }
+            messageClass = "alert-success";
+            showForm = false;
+            await LoadPatients();
+        }
+        catch (Exception ex)
+        {
+            messageClass = "alert-danger";
+            message = "Database error: " + ex.Message;
+        }
+    }
+
+    private void Cancel()
+    {
+        showForm = false;
+    }
+
+    private async Task Delete(Patient pat)
+    {
+        var ok = await Hospital.DeletePatientAsync(pat.PatientId);
+        if (ok)
+        {
+            messageClass = "alert-success";
+            message = $"Patient '{pat.FullName}' deleted.";
+        }
+        else
+        {
+            messageClass = "alert-warning";
+            message = $"'{pat.FullName}' still has appointment records, so deletion is blocked. " +
+                      "This protects the M:N history stored in the Appointment junction table.";
+        }
+        await LoadPatients();
+    }
+}

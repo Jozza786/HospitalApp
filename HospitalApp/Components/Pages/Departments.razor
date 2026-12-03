@@ -1,0 +1,165 @@
+@page "/departments"
+@inject IHospitalService Hospital
+
+<PageTitle>Departments | Hospital Management</PageTitle>
+
+<h1 class="page-title">Departments</h1>
+<p class="page-subtitle">
+    One-to-many parent entities: one department has many doctors (1 : M). Deleting a
+    department that still has doctors is blocked (safe delete + FK <code>Restrict</code>).
+</p>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="section-card">
+            <h3>All Departments (@departments.Count)</h3>
+            <div class="table-responsive">
+                <table class="table table-striped align-middle">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Name</th>
+                            <th>Location</th>
+                            <th>Description</th>
+                            <th>Doctors</th>
+                            <th style="width:150px">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var dep in departments)
+                        {
+                            <tr>
+                                <td>@dep.DepartmentId</td>
+                                <td class="fw-semibold">@dep.Name</td>
+                                <td>@dep.Location</td>
+                                <td>@dep.Description</td>
+                                <td><span class="badge text-bg-secondary">@dep.Doctors.Count</span></td>
+                                <td>
+                                    <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => BeginEdit(dep)">Edit</button>
+                                    <button class="btn btn-sm btn-outline-danger" @onclick="() => Delete(dep)">Delete</button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="section-card">
+            <h3>@(editing ? $"Edit Department #{form.DepartmentId}" : "Add New Department")</h3>
+
+            @if (!string.IsNullOrEmpty(message))
+            {
+                <div class="alert @messageClass py-2 px-3">@message</div>
+            }
+
+            <EditForm EditForm.Model="@form" OnValidSubmit="Save" class="mt-2">
+                <DataAnnotationsValidator />
+                <ValidationSummary class="text-danger" />
+
+                <div class="mb-3">
+                    <label class="form-label">Department Name *</label>
+                    <InputText @bind-Value="form.Name" class="form-control" placeholder="e.g. Dermatology" />
+                    <ValidationMessage For="() => form.Name" class="text-danger" />
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Wing / Location</label>
+                    <InputText @bind-Value="form.Location" class="form-control" placeholder="e.g. Block D - 1st Floor" />
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Description</label>
+                    <InputTextArea @bind-Value="form.Description" rows="2" class="form-control" />
+                </div>
+
+                <button type="submit" class="btn btn-primary me-2">@(editing ? "Update" : "Create")</button>
+                @if (editing)
+                {
+                    <button type="button" class="btn btn-secondary" @onclick="CancelEdit">Cancel</button>
+                }
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code {
+    private List<Department> departments = new();
+    private Department form = new();
+    private bool editing;
+    private string? message;
+    private string messageClass = "alert-success";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        departments = await Hospital.GetDepartmentsAsync();
+    }
+
+    private async Task Save()
+    {
+        try
+        {
+            if (editing)
+            {
+                await Hospital.UpdateDepartmentAsync(form);
+                message = $"Department '{form.Name}' updated successfully.";
+            }
+            else
+            {
+                await Hospital.AddDepartmentAsync(form);
+                message = $"Department '{form.Name}' created successfully.";
+            }
+            messageClass = "alert-success";
+            CancelEdit();
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            messageClass = "alert-danger";
+            message = "Database error: " + ex.Message;
+        }
+    }
+
+    private void BeginEdit(Department dep)
+    {
+        editing = true;
+        form = new Department
+        {
+            DepartmentId = dep.DepartmentId,
+            Name = dep.Name,
+            Description = dep.Description,
+            Location = dep.Location
+        };
+        message = null;
+    }
+
+    private void CancelEdit()
+    {
+        editing = false;
+        form = new Department();
+    }
+
+    private async Task Delete(Department dep)
+    {
+        var ok = await Hospital.DeleteDepartmentAsync(dep.DepartmentId);
+        if (ok)
+        {
+            messageClass = "alert-success";
+            message = $"Department '{dep.Name}' deleted.";
+        }
+        else
+        {
+            messageClass = "alert-warning";
+            message = $"'{dep.Name}' still has doctors linked to it, so it cannot be deleted. " +
+                      "Reassign or delete those doctors first (FK DeleteBehavior.Restrict).";
+        }
+        await LoadAsync();
+    }
+}

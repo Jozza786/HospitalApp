@@ -1,0 +1,135 @@
+@page "/doctors/{Id:int}"
+@inject IHospitalService Hospital
+@inject NavigationManager Navigation
+
+<PageTitle>@(doctor?.FullName ?? "Doctor") | Hospital Management</PageTitle>
+
+@if (doctor is null)
+{
+    <div class="alert alert-warning mt-4">Doctor not found. <NavLink href="doctors">Back to doctors</NavLink></div>
+}
+else
+{
+    <h1 class="page-title">@doctor.FullName</h1>
+    <p class="page-subtitle">
+        Route parameter page: <code>/doctors/@doctor.DoctorId</code> &mdash; this page proves all three relationships:
+        the 1 : 1 profile, the 1 : M parent department and the M : N appointment history.
+    </p>
+
+    <div class="row g-4">
+        <div class="col-lg-4">
+            <div class="section-card">
+                <h3>Doctor (main entity)</h3>
+                <dl class="row mb-0">
+                    <dt class="col-5">DoctorId (PK)</dt><dd class="col-7">@doctor.DoctorId</dd>
+                    <dt class="col-5">Email</dt><dd class="col-7">@doctor.Email</dd>
+                    <dt class="col-5">Phone</dt><dd class="col-7">@(doctor.Phone ?? "-")</dd>
+                    <dt class="col-5">Fee (PKR)</dt><dd class="col-7">@doctor.ConsultationFee.ToString("N0")</dd>
+                    <dt class="col-5">Available</dt><dd class="col-7">@(doctor.IsAvailable ? "Yes" : "No")</dd>
+                </dl>
+            </div>
+
+            <div class="section-card">
+                <h3>Department <span class="badge text-bg-light">1 : M &mdash; parent</span></h3>
+                <dl class="row mb-0">
+                    <dt class="col-5">Name</dt>
+                    <dd class="col-7 fw-semibold">@doctor.Department?.Name</dd>
+                    <dt class="col-5">Location</dt>
+                    <dd class="col-7">@doctor.Department?.Location</dd>
+                    <dt class="col-5">DepartmentId (FK)</dt>
+                    <dd class="col-7">@doctor.DepartmentId</dd>
+                </dl>
+            </div>
+        </div>
+
+        <div class="col-lg-4">
+            <div class="section-card">
+                <h3>DoctorProfile <span class="badge text-bg-light">1 : 1 &mdash; unique FK</span></h3>
+                @if (doctor.Profile is not null)
+                {
+                    <dl class="row mb-0">
+                        <dt class="col-5">ProfileId (PK)</dt><dd class="col-7">@doctor.Profile.DoctorProfileId</dd>
+                        <dt class="col-5">DoctorId (FK, unique)</dt><dd class="col-7">@doctor.Profile.DoctorId</dd>
+                        <dt class="col-5">Qualification</dt><dd class="col-7">@doctor.Profile.Qualification</dd>
+                        <dt class="col-5">Specialization</dt><dd class="col-7">@doctor.Profile.Specialization</dd>
+                        <dt class="col-5">Experience</dt><dd class="col-7">@doctor.Profile.YearsOfExperience years</dd>
+                        <dt class="col-5">Biography</dt><dd class="col-7 small">@doctor.Profile.Biography</dd>
+                    </dl>
+                }
+                else
+                {
+                    <p class="text-muted">No profile assigned yet.</p>
+                }
+            </div>
+
+            <div class="section-card">
+                <h3>Quick LINQ checks <span class="linq-badge">Any() / Count()</span></h3>
+                <p class="mb-1">Has any appointment? <strong>@(hasAppointments ? "Yes" : "No")</strong> &mdash; <code>AnyAsync(...)</code></p>
+                <p class="mb-0">Appointments in DB: <strong>@appointmentCount</strong> &mdash; <code>CountAsync(...)</code></p>
+            </div>
+        </div>
+
+        <div class="col-lg-4">
+            <div class="section-card">
+                <h3>Appointment History <span class="badge text-bg-light">M : N via Appointment</span></h3>
+                @if (doctor.Appointments.Count == 0)
+                {
+                    <p class="text-muted">No appointments booked for this doctor yet.</p>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-sm table-striped align-middle">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Time</th>
+                                    <th>Patient</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var appt in doctor.Appointments.OrderBy(a => a.AppointmentDate))
+                                {
+                                    <tr>
+                                        <td>@appt.AppointmentDate.ToString("dd MMM")</td>
+                                        <td>@appt.AppointmentTime.ToString(@"hh\:mm")</td>
+                                        <td>@appt.Patient?.FullName</td>
+                                        <td><span class="badge-status badge-status-@appt.Status">@appt.Status</span></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="text-muted small mb-0">
+                        Each row is an <em>Appointment</em> junction row linking this doctor with a patient
+                        (<code>Include(...).ThenInclude(a =&gt; a.Patient)</code>).
+                    </p>
+                }
+            </div>
+        </div>
+    </div>
+
+    <NavLink class="btn btn-secondary" href="doctors">&larr; Back to all doctors</NavLink>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private Doctor? doctor;
+    private bool hasAppointments;
+    private int appointmentCount;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Q5: one query eager-loads the 1:1 profile, the department and the M:N rows
+        doctor = await Hospital.GetDoctorByIdAsync(Id);
+
+        if (doctor is not null)
+        {
+            // Q3.6 Any() demonstration for this doctor
+            hasAppointments = await Hospital.Any_DoctorHasAppointments(Id);
+            appointmentCount = doctor.Appointments.Count;
+        }
+    }
+}

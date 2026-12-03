@@ -1,0 +1,351 @@
+@page "/linq"
+@inject IHospitalService Hospital
+
+<PageTitle>LINQ Query Lab | Hospital Management</PageTitle>
+
+<h1 class="page-title">LINQ Query Lab</h1>
+<p class="page-subtitle">
+    Every required Q3 query, executed live against SQL Server through EF Core.
+    The dark blocks show the exact LINQ code from the service layer.
+</p>
+
+<!-- ============================ Q3.1 QUERY SYNTAX ============================ -->
+<div class="section-card">
+    <h3>1. Query Syntax <span class="linq-badge">2 marks</span> &mdash; doctors in a selected department</h3>
+    <pre class="linq-code"><code>var query = from d in db.Doctors
+            where d.DepartmentId == departmentId
+            orderby d.FullName
+            select d;</code></pre>
+    <div class="row g-2 align-items-end mb-3">
+        <div class="col-md-5">
+            <label class="form-label">Department</label>
+            <select class="form-select" @bind="q1DepartmentId" @bind:after="RunQ1">
+                <option value="0">-- select a department --</option>
+                @foreach (var dep in departments)
+                {
+                    <option value="@dep.DepartmentId">@dep.Name</option>
+                }
+            </select>
+        </div>
+    </div>
+    @if (q1Run)
+    {
+        @if (q1Doctors.Count == 0)
+        {
+            <p class="text-muted">No doctors found in this department.</p>
+        }
+        else
+        {
+            <table class="table table-sm table-striped align-middle">
+                <thead><tr><th>#</th><th>Doctor</th><th>Email</th><th>Fee</th></tr></thead>
+                <tbody>
+                    @foreach (var d in q1Doctors)
+                    {
+                        <tr>
+                            <td>@d.DoctorId</td>
+                            <td class="fw-semibold">@d.FullName</td>
+                            <td>@d.Email</td>
+                            <td>@d.ConsultationFee.ToString("N0")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    }
+</div>
+
+<!-- ============================ Q3.2 METHOD SYNTAX ============================ -->
+<div class="section-card">
+    <h3>2. Method Syntax with Where + Select <span class="linq-badge">2 marks</span> &mdash; search patients, project fields</h3>
+    <pre class="linq-code"><code>return await db.Patients
+    .Where(p =&gt; p.FullName.Contains(name))
+    .OrderBy(p =&gt; p.FullName)
+    .Select(p =&gt; new PatientSearchResult { PatientId = p.PatientId, FullName = p.FullName, Phone = p.Phone, BloodGroup = p.BloodGroup })
+    .ToListAsync();</code></pre>
+    <div class="row g-2 align-items-end mb-3">
+        <div class="col-md-5">
+            <label class="form-label">Patient name contains</label>
+            <input class="form-control" @bind="q2Search" @bind:after="RunQ2" placeholder="e.g. a" />
+        </div>
+        <div class="col-md-3">
+            <button class="btn btn-outline-primary" @onclick="RunQ2">Run query</button>
+        </div>
+    </div>
+    @if (q2Run)
+    {
+        @if (q2Results.Count == 0)
+        {
+            <p class="text-muted">No patients matched.</p>
+        }
+        else
+        {
+            <table class="table table-sm table-striped align-middle">
+                <thead><tr><th>PatientId</th><th>FullName (projected)</th><th>Phone</th><th>Blood Group</th></tr></thead>
+                <tbody>
+                    @foreach (var r in q2Results)
+                    {
+                        <tr><td>@r.PatientId</td><td>@r.FullName</td><td>@r.Phone</td><td>@r.BloodGroup</td></tr>
+                    }
+                </tbody>
+            </table>
+        }
+    }
+</div>
+
+<!-- ============================ Q3.3 SORTING + FILTERING ============================ -->
+<div class="section-card">
+    <h3>3. Sorting &amp; Filtering <span class="linq-badge">1 mark</span> &mdash; appointments by date / status</h3>
+    <pre class="linq-code"><code>var query = db.Appointments.AsQueryable();
+query = query.Where(a =&gt; a.Status == status);            // filtering
+return await query.OrderBy(a =&gt; a.AppointmentDate)       // sorting
+                  .ThenBy(a =&gt; a.AppointmentTime)
+                  .ToListAsync();</code></pre>
+    <div class="row g-2 align-items-end mb-3">
+        <div class="col-md-3">
+            <label class="form-label">Status filter</label>
+            <select class="form-select" @bind="q3Status" @bind:after="RunQ3">
+                <option value="All">All</option>
+                <option>Scheduled</option>
+                <option>Completed</option>
+                <option>Cancelled</option>
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label">Date filter (optional)</label>
+            <InputDate @bind-Value="q3Date" Type="InputDateType.Date" class="form-control" @bind-Value:after="RunQ3" />
+        </div>
+    </div>
+    @if (q3Run)
+    {
+        <table class="table table-sm table-striped align-middle">
+            <thead><tr><th>Date</th><th>Time</th><th>Patient</th><th>Doctor</th><th>Status</th></tr></thead>
+            <tbody>
+                @foreach (var a in q3Appointments)
+                {
+                    <tr>
+                        <td>@a.AppointmentDate.ToString("dd MMM yyyy")</td>
+                        <td>@a.AppointmentTime.ToString(@"hh\:mm")</td>
+                        <td>@a.Patient?.FullName</td>
+                        <td>@a.Doctor?.FullName</td>
+                        <td><span class="badge-status badge-status-@a.Status">@a.Status</span></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+<!-- ============================ Q3.4 JOIN ============================ -->
+<div class="section-card">
+    <h3>4. Join Across Related Entities <span class="linq-badge">2 marks</span> &mdash; appointment with patient + doctor names</h3>
+    <pre class="linq-code"><code>var query =
+    from a in db.Appointments
+    join p in db.Patients    on a.PatientId  equals p.PatientId
+    join d in db.Doctors     on a.DoctorId   equals d.DoctorId
+    join dep in db.Departments on d.DepartmentId equals dep.DepartmentId
+    orderby a.AppointmentDate descending
+    select new { a.AppointmentId, a.AppointmentDate, PatientName = p.FullName, DoctorName = d.FullName, Department = dep.Name, a.Status };</code></pre>
+    <div class="table-responsive">
+        <table class="table table-sm table-striped align-middle">
+            <thead><tr><th>Id</th><th>Date</th><th>Patient</th><th>Doctor</th><th>Department</th><th>Status</th></tr></thead>
+            <tbody>
+                @foreach (var r in q4Rows)
+                {
+                    <tr>
+                        <td>@r.AppointmentId</td>
+                        <td>@r.Date.ToString("dd MMM yyyy")</td>
+                        <td class="fw-semibold">@r.PatientName</td>
+                        <td>@r.DoctorName</td>
+                        <td>@r.DepartmentName</td>
+                        <td><span class="badge-status badge-status-@r.Status">@r.Status</span></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ============================ Q3.5 GROUPING ============================ -->
+<div class="section-card">
+    <h3>5. Grouping &amp; Aggregation <span class="linq-badge">2 marks</span> &mdash; count appointments per doctor</h3>
+    <pre class="linq-code"><code>return await db.Appointments
+    .GroupBy(a =&gt; new { a.DoctorId, DoctorName = a.Doctor!.FullName, DepartmentName = a.Doctor.Department!.Name })
+    .Select(g =&gt; new DoctorVisitSummary
+    {
+        DoctorId = g.Key.DoctorId,
+        DoctorName = g.Key.DoctorName,
+        DepartmentName = g.Key.DepartmentName,
+        TotalAppointments = g.Count(),
+        Completed = g.Count(x =&gt; x.Status == "Completed"),
+        Cancelled = g.Count(x =&gt; x.Status == "Cancelled")
+    })
+    .OrderByDescending(x =&gt; x.TotalAppointments)
+    .ToListAsync();</code></pre>
+    <div class="table-responsive">
+        <table class="table table-sm table-striped align-middle">
+            <thead><tr><th>Doctor</th><th>Department</th><th>Total</th><th>Completed</th><th>Cancelled</th></tr></thead>
+            <tbody>
+                @foreach (var s in q5DoctorSummaries)
+                {
+                    <tr>
+                        <td class="fw-semibold">@s.DoctorName</td>
+                        <td>@s.DepartmentName</td>
+                        <td>@s.TotalAppointments</td>
+                        <td>@s.Completed</td>
+                        <td>@s.Cancelled</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <h5 class="mt-3 mb-2 text-muted">Second grouping: per department</h5>
+    <table class="table table-sm table-striped align-middle">
+        <thead><tr><th>Department</th><th>Doctors</th><th>Appointments</th></tr></thead>
+        <tbody>
+            @foreach (var s in q5DepartmentSummaries)
+            {
+                <tr><td>@s.DepartmentName</td><td>@s.DoctorCount</td><td>@s.AppointmentCount</td></tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<!-- ============================ Q3.6 ANY / FIRSTORDEFAULT / COUNT ============================ -->
+<div class="section-card">
+    <h3>6. Any / FirstOrDefault / Count <span class="linq-badge">1 mark</span></h3>
+    <pre class="linq-code"><code>bool hasAppointments = await db.Appointments.AnyAsync(a =&gt; a.DoctorId == doctorId);
+
+var firstVisit = await db.Appointments
+    .Where(a =&gt; a.DoctorId == doctorId &amp;&amp; a.AppointmentDate == today)
+    .OrderBy(a =&gt; a.AppointmentTime)
+    .FirstOrDefaultAsync();
+
+int todaysVisits = await db.Appointments.CountAsync(a =&gt; a.AppointmentDate == today);</code></pre>
+    <div class="row g-2 align-items-end mb-3">
+        <div class="col-md-5">
+            <label class="form-label">Doctor</label>
+            <select class="form-select" @bind="q6DoctorId" @bind:after="RunQ6">
+                <option value="0">-- select a doctor --</option>
+                @foreach (var d in allDoctors)
+                {
+                    <option value="@d.DoctorId">@d.FullName</option>
+                }
+            </select>
+        </div>
+    </div>
+    <div class="row g-3">
+        <div class="col-md-4">
+            <div class="stat-card accent-blue">
+                <div class="stat-label">Any() - has appointments?</div>
+                <div class="stat-value fs-4">@(q6Run ? (q6HasAppointments ? "Yes" : "No") : "-")</div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="stat-card accent-amber">
+                <div class="stat-label">FirstOrDefault() - today's first visit</div>
+                <div class="fs-6 mt-2">
+                    @if (q6Run)
+                    {
+                        if (q6FirstVisit is null)
+                        {
+                            <span class="text-muted">No visits today for this doctor.</span>
+                        }
+                        else
+                        {
+                            <span>@q6FirstVisit.AppointmentTime.ToString(@"hh\:mm") &mdash; @q6FirstVisit.Patient?.FullName</span>
+                        }
+                    }
+                    else
+                    {
+                        <span class="text-muted">-</span>
+                    }
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="stat-card accent-green">
+                <div class="stat-label">Count() - all visits today</div>
+                <div class="stat-value fs-4">@(q6Run ? q6TodaysVisits.ToString() : "-")</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private List<Department> departments = new();
+    private List<Doctor> allDoctors = new();
+
+    // Q3.1
+    private int q1DepartmentId;
+    private bool q1Run;
+    private List<Doctor> q1Doctors = new();
+
+    // Q3.2
+    private string q2Search = string.Empty;
+    private bool q2Run;
+    private List<PatientSearchResult> q2Results = new();
+
+    // Q3.3
+    private string q3Status = "All";
+    private DateTime? q3Date;
+    private bool q3Run;
+    private List<Appointment> q3Appointments = new();
+
+    // Q3.4
+    private List<AppointmentDetailRow> q4Rows = new();
+
+    // Q3.5
+    private List<DoctorVisitSummary> q5DoctorSummaries = new();
+    private List<DepartmentVisitSummary> q5DepartmentSummaries = new();
+
+    // Q3.6
+    private int q6DoctorId;
+    private bool q6Run;
+    private bool q6HasAppointments;
+    private Appointment? q6FirstVisit;
+    private int q6TodaysVisits;
+
+    protected override async Task OnInitializedAsync()
+    {
+        departments = await Hospital.GetDepartmentsAsync();
+        allDoctors = await Hospital.GetDoctorsAsync(null, null);
+        q4Rows = await Hospital.Join_AppointmentDetailsAsync(10);
+        q5DoctorSummaries = await Hospital.Group_VisitsPerDoctorAsync();
+        q5DepartmentSummaries = await Hospital.Group_SummaryPerDepartmentAsync();
+    }
+
+    private async Task RunQ1()
+    {
+        q1Run = true;
+        q1Doctors = q1DepartmentId > 0
+            ? await Hospital.QuerySyntax_DoctorsInDepartment(q1DepartmentId)
+            : new List<Doctor>();
+    }
+
+    private async Task RunQ2()
+    {
+        q2Run = true;
+        q2Results = string.IsNullOrWhiteSpace(q2Search)
+            ? new List<PatientSearchResult>()
+            : await Hospital.MethodSyntax_SearchPatients(q2Search);
+    }
+
+    private async Task RunQ3()
+    {
+        q3Run = true;
+        q3Appointments = await Hospital.SortAndFilterAppointmentsAsync(q3Date, q3Status);
+    }
+
+    private async Task RunQ6()
+    {
+        if (q6DoctorId <= 0)
+        {
+            q6Run = false;
+            return;
+        }
+        q6Run = true;
+        q6HasAppointments = await Hospital.Any_DoctorHasAppointments(q6DoctorId);
+        q6FirstVisit = await Hospital.FirstOrDefault_TodaysFirstVisit(q6DoctorId);
+        q6TodaysVisits = await Hospital.Count_TodaysVisits();
+    }
+}

@@ -1,0 +1,89 @@
+@page "/patients/{Id:int}"
+@inject IHospitalService Hospital
+
+<PageTitle>@(patient?.FullName ?? "Patient") | Hospital Management</PageTitle>
+
+@if (patient is null)
+{
+    <div class="alert alert-warning mt-4">Patient not found. <NavLink href="patients">Back to patients</NavLink></div>
+}
+else
+{
+    <h1 class="page-title">@patient.FullName</h1>
+    <p class="page-subtitle">
+        Route parameter page: <code>/patients/@patient.PatientId</code> &mdash; the appointment history shows every
+        doctor this patient has consulted (proof of the M : N relationship).
+    </p>
+
+    <div class="row g-4">
+        <div class="col-lg-4">
+            <div class="section-card">
+                <h3>Patient Information</h3>
+                <dl class="row mb-0">
+                    <dt class="col-5">PatientId (PK)</dt><dd class="col-7">@patient.PatientId</dd>
+                    <dt class="col-5">Date of Birth</dt><dd class="col-7">@patient.DateOfBirth.ToString("dd MMM yyyy")</dd>
+                    <dt class="col-5">Gender</dt><dd class="col-7">@patient.Gender</dd>
+                    <dt class="col-5">Phone</dt><dd class="col-7">@(patient.Phone ?? "-")</dd>
+                    <dt class="col-5">Blood Group</dt><dd class="col-7">@(patient.BloodGroup ?? "-")</dd>
+                </dl>
+            </div>
+        </div>
+
+        <div class="col-lg-8">
+            <div class="section-card">
+                <h3>Doctors Consulted <span class="badge text-bg-light">M : N via Appointment</span></h3>
+                @if (patient.Appointments.Count == 0)
+                {
+                    <p class="text-muted">No appointments yet for this patient.</p>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-striped align-middle">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Time</th>
+                                    <th>Doctor</th>
+                                    <th>Department</th>
+                                    <th>Reason</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var appt in patient.Appointments.OrderBy(a => a.AppointmentDate))
+                                {
+                                    <tr>
+                                        <td>@appt.AppointmentDate.ToString("dd MMM yyyy")</td>
+                                        <td>@appt.AppointmentTime.ToString(@"hh\:mm")</td>
+                                        <td class="fw-semibold">@appt.Doctor?.FullName</td>
+                                        <td>@appt.Doctor?.Department?.Name</td>
+                                        <td>@appt.Reason</td>
+                                        <td><span class="badge-status badge-status-@appt.Status">@appt.Status</span></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="text-muted small mb-0">
+                        Loaded with <code>Include(p =&gt; p.Appointments).ThenInclude(a =&gt; a.Doctor).ThenInclude(d =&gt; d.Department)</code>
+                        &mdash; three related tables in one query.
+                    </p>
+                }
+            </div>
+        </div>
+    </div>
+
+    <NavLink class="btn btn-secondary" href="patients">&larr; Back to all patients</NavLink>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private Patient? patient;
+
+    protected override async Task OnInitializedAsync()
+    {
+        patient = await Hospital.GetPatientByIdAsync(Id);
+    }
+}

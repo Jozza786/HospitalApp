@@ -1,0 +1,320 @@
+@page "/appointments"
+@inject IHospitalService Hospital
+
+<PageTitle>Appointments | Hospital Management</PageTitle>
+
+<h1 class="page-title">Appointments</h1>
+<p class="page-subtitle">
+    The junction table in action: every row stores <code>PatientId</code> + <code>DoctorId</code> plus its own
+    attributes (date, time, reason, status). The list is a LINQ <strong>join</strong> of four tables with
+    <strong>sorting and filtering</strong>.
+</p>
+
+@if (!string.IsNullOrEmpty(message))
+{
+    <div class="alert @messageClass py-2 px-3">@message</div>
+}
+
+<div class="section-card">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-3">
+            <label class="form-label">Status</label>
+            <select class="form-select" @bind="filterStatus" @bind:after="LoadRows">
+                <option value="All">All statuses</option>
+                <option>Scheduled</option>
+                <option>Completed</option>
+                <option>Cancelled</option>
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label">Date</label>
+            <InputDate @bind-Value="filterDate" Type="InputDateType.Date" class="form-control" @bind-Value:after="LoadRows" />
+        </div>
+        <div class="col-md-4">
+            <label class="form-label">Search Patient Name</label>
+            <input class="form-control" placeholder="e.g. Ahmed" @bind="filterPatient" @bind:after="LoadRows" />
+        </div>
+        <div class="col-md-2 text-md-end">
+            <button class="btn btn-outline-secondary" @onclick="ClearFilters">Clear</button>
+            <button class="btn btn-primary" @onclick="BeginAdd">+ Book</button>
+        </div>
+    </div>
+</div>
+
+<div class="section-card">
+    <h3>Appointments (@rows.Count)</h3>
+    <div class="table-responsive">
+        <table class="table table-striped align-middle">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Date</th>
+                    <th>Time</th>
+                    <th>Patient</th>
+                    <th>Doctor</th>
+                    <th>Department</th>
+                    <th>Reason</th>
+                    <th>Status</th>
+                    <th style="width:210px">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in rows)
+                {
+                    <tr>
+                        <td>@row.AppointmentId</td>
+                        <td>@row.Date.ToString("dd MMM yyyy")</td>
+                        <td>@row.Time.ToString(@"hh\:mm")</td>
+                        <td class="fw-semibold">@row.PatientName</td>
+                        <td>@row.DoctorName</td>
+                        <td>@row.DepartmentName</td>
+                        <td>@row.Reason</td>
+                        <td><span class="badge-status badge-status-@row.Status">@row.Status</span></td>
+                        <td>
+                            <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => BeginEdit(row.AppointmentId)">Edit</button>
+                            @if (row.Status == "Scheduled")
+                            {
+                                <button class="btn btn-sm btn-outline-warning me-1" @onclick="() => Cancel(row.AppointmentId)">Cancel</button>
+                            }
+                            <button class="btn btn-sm btn-outline-danger" @onclick="() => Delete(row.AppointmentId)">Delete</button>
+                        </td>
+                    </tr>
+                }
+                @if (rows.Count == 0)
+                {
+                    <tr><td colspan="9" class="text-center text-muted py-3">No appointments match the current filters.</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@if (showForm)
+{
+    <div class="section-card">
+        <h3>@(editing ? $"Edit Appointment #{form.AppointmentId}" : "Book New Appointment")</h3>
+
+        <EditForm EditForm.Model="@form" OnValidSubmit="Save">
+            <DataAnnotationsValidator />
+            <ValidationSummary class="text-danger" />
+
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label">Patient *</label>
+                    <InputSelect @bind-Value="form.PatientId" class="form-select">
+                        <option value="0">-- select patient --</option>
+                        @foreach (var pat in patients)
+                        {
+                            <option value="@pat.PatientId">@pat.FullName</option>
+                        }
+                    </InputSelect>
+                    <ValidationMessage For="() => form.PatientId" class="text-danger" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Doctor *</label>
+                    <InputSelect @bind-Value="form.DoctorId" class="form-select">
+                        <option value="0">-- select doctor --</option>
+                        @foreach (var doc in doctors)
+                        {
+                            <option value="@doc.DoctorId">@doc.FullName (@doc.Department?.Name)</option>
+                        }
+                    </InputSelect>
+                    <ValidationMessage For="() => form.DoctorId" class="text-danger" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Date *</label>
+                    <InputDate @bind-Value="form.AppointmentDate" Type="InputDateType.Date" class="form-control" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Time *</label>
+                    <div class="d-flex gap-1">
+                        <select class="form-select" @bind="formHour">
+                            @foreach (var h in Hours)
+                            {
+                                <option value="@h">@h.ToString("00")</option>
+                            }
+                        </select>
+                        <select class="form-select" @bind="formMinute">
+                            @foreach (var m in Minutes)
+                            {
+                                <option value="@m">@m.ToString("00")</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Status</label>
+                    <InputSelect @bind-Value="form.Status" class="form-select">
+                        @foreach (var s in Appointment.Statuses)
+                        {
+                            <option>@s</option>
+                        }
+                    </InputSelect>
+                </div>
+                <div class="col-12">
+                    <label class="form-label">Reason *</label>
+                    <InputTextArea @bind-Value="form.Reason" rows="2" class="form-control" placeholder="Why is the patient visiting?" />
+                    <ValidationMessage For="() => form.Reason" class="text-danger" />
+                </div>
+            </div>
+
+            <div class="mt-4">
+                <button type="submit" class="btn btn-primary me-2">@(editing ? "Update Appointment" : "Book Appointment")</button>
+                <button type="button" class="btn btn-secondary" @onclick="Cancel">Cancel</button>
+            </div>
+        </EditForm>
+    </div>
+}
+
+@code {
+    private List<AppointmentDetailRow> rows = new();
+    private List<Patient> patients = new();
+    private List<Doctor> doctors = new();
+
+    private string filterStatus = "All";
+    private DateTime? filterDate;
+    private string filterPatient = string.Empty;
+
+    private bool showForm;
+    private bool editing;
+    private Appointment form = new();
+    private int formHour = 9;
+    private int formMinute;
+
+    private string? message;
+    private string messageClass = "alert-success";
+
+    private static readonly int[] Hours = Enumerable.Range(8, 11).ToArray();   // 08:00 - 18:00
+    private static readonly int[] Minutes = { 0, 15, 30, 45 };
+
+    protected override async Task OnInitializedAsync()
+    {
+        patients = await Hospital.GetPatientsAsync(null);
+        doctors = await Hospital.GetDoctorsAsync(null, null);
+        await LoadRows();
+    }
+
+    private async Task LoadRows()
+    {
+        rows = await Hospital.GetAppointmentRowsAsync(
+            filterStatus == "All" ? null : filterStatus,
+            filterDate,
+            string.IsNullOrWhiteSpace(filterPatient) ? null : filterPatient);
+    }
+
+    private async Task ClearFilters()
+    {
+        filterStatus = "All";
+        filterDate = null;
+        filterPatient = string.Empty;
+        await LoadRows();
+    }
+
+    private void BeginAdd()
+    {
+        editing = false;
+        showForm = true;
+        form = new Appointment { AppointmentDate = DateTime.Today };
+        formHour = 9;
+        formMinute = 0;
+        message = null;
+    }
+
+    private async Task BeginEdit(int appointmentId)
+    {
+        // Load the single appointment row with its navigation properties (FirstOrDefault)
+        var appt = await Hospital.GetAppointmentByIdAsync(appointmentId);
+        if (appt is null) return;
+
+        editing = true;
+        showForm = true;
+        form = new Appointment
+        {
+            AppointmentId = appt.AppointmentId,
+            PatientId = appt.PatientId,
+            DoctorId = appt.DoctorId,
+            AppointmentDate = appt.AppointmentDate,
+            AppointmentTime = appt.AppointmentTime,
+            Reason = appt.Reason,
+            Status = appt.Status
+        };
+        formHour = appt.AppointmentTime.Hours;
+        formMinute = appt.AppointmentTime.Minutes;
+        message = null;
+    }
+
+    private async Task Save()
+    {
+        // Manual validation for the date + compose the TimeSpan from the two selects
+        if (form.AppointmentDate == default)
+        {
+            messageClass = "alert-danger";
+            message = "Please pick an appointment date.";
+            return;
+        }
+        if (form.AppointmentDate < DateTime.Today)
+        {
+            messageClass = "alert-warning";
+            message = "The appointment date cannot be in the past.";
+            return;
+        }
+
+        form.AppointmentTime = new TimeSpan(formHour, formMinute, 0);
+
+        try
+        {
+            if (editing)
+            {
+                await Hospital.UpdateAppointmentAsync(form);
+                message = $"Appointment #{form.AppointmentId} updated.";
+            }
+            else
+            {
+                // Business rule demo (Q3.6 Any): is the doctor already booked at that slot?
+                if (await Hospital.IsDoctorBusyAsync(form.DoctorId, form.AppointmentDate, form.AppointmentTime))
+                {
+                    messageClass = "alert-warning";
+                    message = $"This doctor already has a (non-cancelled) appointment at that date and time. Please choose another slot.";
+                    return;
+                }
+
+                await Hospital.AddAppointmentAsync(form);
+                message = "Appointment booked successfully.";
+            }
+            messageClass = "alert-success";
+            showForm = false;
+            await LoadRows();
+        }
+        catch (Exception ex)
+        {
+            messageClass = "alert-danger";
+            message = "Database error: " + ex.Message;
+        }
+    }
+
+    private void Cancel()
+    {
+        showForm = false;
+    }
+
+    private async Task Cancel(int appointmentId)
+    {
+        // "Cancel an appointment" = update the status instead of deleting history
+        if (await Hospital.SetAppointmentStatusAsync(appointmentId, "Cancelled"))
+        {
+            messageClass = "alert-success";
+            message = $"Appointment #{appointmentId} cancelled (status updated).";
+        }
+        await LoadRows();
+    }
+
+    private async Task Delete(int appointmentId)
+    {
+        if (await Hospital.DeleteAppointmentAsync(appointmentId))
+        {
+            messageClass = "alert-success";
+            message = $"Appointment #{appointmentId} permanently deleted.";
+        }
+        await LoadRows();
+    }
+}

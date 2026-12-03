@@ -1,0 +1,127 @@
+@page "/"
+@inject IHospitalService Hospital
+
+<PageTitle>Dashboard | Hospital Management</PageTitle>
+
+<h1 class="page-title">Hospital Dashboard</h1>
+<p class="page-subtitle">Live totals loaded from SQL Server with EF Core (Q4 - database-driven dashboard).</p>
+
+<div class="row g-3 mb-2">
+    <div class="col-6 col-lg-3">
+        <div class="stat-card accent-blue">
+            <div class="stat-label">Departments</div>
+            <div class="stat-value">@stats?.DepartmentCount</div>
+            <div class="stat-hint">1 : M parent entities</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="stat-card accent-slate">
+            <div class="stat-label">Doctors</div>
+            <div class="stat-value">@stats?.DoctorCount</div>
+            <div class="stat-hint">each with a 1 : 1 profile</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="stat-card accent-green">
+            <div class="stat-label">Patients</div>
+            <div class="stat-value">@stats?.PatientCount</div>
+            <div class="stat-hint">M : N via appointments</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="stat-card accent-amber">
+            <div class="stat-label">Appointments</div>
+            <div class="stat-value">@stats?.AppointmentCount</div>
+            <div class="stat-hint">junction entity rows</div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-6">
+        <div class="section-card h-100">
+            <h3>Appointments per Department <span class="linq-badge">Grouping + Count</span></h3>
+            @if (stats != null)
+            {
+                var max = stats.DepartmentSummary.Any() ? stats.DepartmentSummary.Max(s => s.AppointmentCount) : 0;
+                @foreach (var dep in stats.DepartmentSummary)
+                {
+                    var width = max > 0 ? (int)(100.0 * dep.AppointmentCount / max) : 0;
+                    <div class="bar-row">
+                        <div class="bar-label">@dep.DepartmentName</div>
+                        <div class="bar-track">
+                            <div class="bar-fill" style="width:@(width)%"></div>
+                        </div>
+                        <div class="bar-value">@dep.AppointmentCount</div>
+                    </div>
+                }
+                <p class="text-muted small mt-2 mb-0">
+                    Doctors per department:
+                    @string.Join(", ", stats.DepartmentSummary.Select(s => $"{s.DepartmentName}: {s.DoctorCount}"))
+                </p>
+            }
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="section-card h-100">
+            <h3>Status Breakdown &amp; Today</h3>
+            <div class="d-flex flex-wrap gap-2 mb-3">
+                <span class="badge-status badge-status-Scheduled">Scheduled: @stats?.ScheduledCount</span>
+                <span class="badge-status badge-status-Completed">Completed: @stats?.CompletedCount</span>
+                <span class="badge-status badge-status-Cancelled">Cancelled: @stats?.CancelledCount</span>
+            </div>
+            <div class="alert alert-primary py-2 px-3 mb-0">
+                <strong>@stats?.TodaysAppointments</strong> appointment(s) booked today
+                (@DateTime.Today.ToString("dd MMM yyyy")) &mdash; counted with LINQ
+                <code>Count(a =&gt; a.AppointmentDate == today)</code>.
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="section-card">
+    <h3>Recent Appointments <span class="linq-badge">Join: Appointment + Patient + Doctor</span></h3>
+    <div class="table-responsive">
+        <table class="table table-striped align-middle">
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Time</th>
+                    <th>Patient</th>
+                    <th>Doctor</th>
+                    <th>Department</th>
+                    <th>Reason</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (stats != null)
+                {
+                    @foreach (var row in stats.RecentAppointments)
+                    {
+                        <tr>
+                            <td>@row.Date.ToString("dd MMM yyyy")</td>
+                            <td>@row.Time.ToString(@"hh\:mm")</td>
+                            <td>@row.PatientName</td>
+                            <td>@row.DoctorName</td>
+                            <td>@row.DepartmentName</td>
+                            <td>@row.Reason</td>
+                            <td><span class="badge-status badge-status-@row.Status">@row.Status</span></td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+    <NavLink class="btn btn-sm btn-outline-secondary" href="appointments">Manage all appointments &rarr;</NavLink>
+</div>
+
+@code {
+    private DashboardStats? stats;
+
+    protected override async Task OnInitializedAsync()
+    {
+        stats = await Hospital.GetDashboardAsync();
+    }
+}
